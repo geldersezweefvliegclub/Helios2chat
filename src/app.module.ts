@@ -1,0 +1,60 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ScheduleModule } from '@nestjs/schedule';
+import * as Joi from 'joi';
+import { GoogleModule } from './google/google.module';
+import { HeliosModule } from './helios/helios.module';
+import { MqttModule } from './mqtt/mqtt.module';
+import { Mqtt2ChatModule } from './mqtt2chat/mqtt2chat.module';
+import { Chat2HeliosModule } from './chat2helios/chat2helios.module';
+
+@Module({
+  imports: [
+    EventEmitterModule.forRoot(),
+    ScheduleModule.forRoot(),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validationSchema: Joi.object({
+        // HTTP
+        PORT: Joi.number().default(3000),
+
+        // MQTT
+        MQTT_BROKER_URL: Joi.string().optional(),
+        MQTT_TOPIC: Joi.string().default('gezc/+'),
+        MQTT_USERNAME: Joi.string().optional().allow(''),
+        MQTT_PASSWORD: Joi.string().optional().allow(''),
+
+        // Helios API
+        HELIOS_CREDENTIAL_FILE: Joi.string().optional(),
+
+        // Google (Chat app + Gmail)
+        GOOGLE_CREDENTIALS_PATH: Joi.string().required(),
+        GOOGLE_ADMIN_EMAIL: Joi.string().email().required(),
+        GOOGLE_CHAT_SPACE: Joi.string().optional().allow(''),
+        GOOGLE_CHAT_AUDIENCE: Joi.string().optional().allow(''),
+        GOOGLE_CHAT_VERIFY: Joi.string().optional().allow(''),
+        VERZENDEN_CHAT: Joi.string().optional().allow(''),
+
+        // Error notifications
+        ICT_EMAIL: Joi.string().email().default('ict@gezc.org'),
+        VERZENDEN_EMAIL: Joi.string().optional().allow(''),
+
+        // Cron
+        CRON_TIMEZONE: Joi.string().optional(),
+
+        // Logging
+        LOGGER_SERVER_URL: Joi.string().optional().allow(''),
+        LOGGER_API_KEY: Joi.string().optional().allow(''),
+        LOGGER_LEVEL: Joi.string().optional(),
+        INSTANCE: Joi.string().optional().allow(''),
+      }),
+    }),
+    GoogleModule,
+    HeliosModule,
+    MqttModule,
+    Mqtt2ChatModule,
+    Chat2HeliosModule,
+  ],
+})
+export class AppModule {}

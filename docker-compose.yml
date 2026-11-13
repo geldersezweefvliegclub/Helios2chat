@@ -1,0 +1,16 @@
+services:
+  helios2chat:
+    build: .
+    image: helios2chat:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "3000:3000"
+    volumes:
+      # Runtime secrets: Helios account + Google service account
+      - ./data/helios.account.json:/data/helios.account.json:ro
+      - ./data/google-sa.json:/data/google-sa.json:ro
+    environment:
+      HELIOS_CREDENTIAL_FILE: /data/helios.account.json
+      GOOGLE_CREDENTIALS_PATH: /data/google-sa.json
