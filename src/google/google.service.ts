@@ -1,11 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { chat_v1, gmail_v1, google } from 'googleapis';
 import * as fs from 'node:fs';
+import { chatRegelAfbreking } from './chat-tekst';
 
 @Injectable()
 export class GoogleService {
   private readonly logger = new Logger(GoogleService.name);
   private readonly credentials: any;
+  private readonly dmSpaces = new Map<string, string>();
 
   constructor() {
     const path = process.env.GOOGLE_CREDENTIALS_PATH;
@@ -16,16 +18,24 @@ export class GoogleService {
 
   /**
    * Plaats een bericht in een Google Chat space als Chat app.
-   * @param space  bv. 'spaces/AAAAxxxxxxx'; standaard GOOGLE_CHAT_SPACE
+   * Regels in text (gescheiden door '\n') komen ook in Google Chat op een eigen regel, zie chatRegelAfbreking.
+   * @param space       bv. 'spaces/AAAAxxxxxxx'; standaard GOOGLE_CHAT_SPACE
+   * @param threadName  bestaande thread, bv. 'spaces/AAAAxxxxxxx/threads/BBBBxxxx'; bericht wordt een reactie
+   * @param threadKey   eigen sleutel voor een thread; de eerste keer wordt de thread aangemaakt
+   * @param replyOption standaard REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD als threadName of threadKey gezet is
    */
   async sendChatMessage({
     text,
     space,
+    threadName,
     threadKey,
+    replyOption,
   }: {
     text: string;
     space?: string;
+    threadName?: string;
     threadKey?: string;
+    replyOption?: 'REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD' | 'REPLY_MESSAGE_OR_FAIL';
   }): Promise<chat_v1.Schema$Message | undefined> {
     const parent = space ?? process.env.GOOGLE_CHAT_SPACE;
     if (!parent) {
@@ -37,13 +47,81 @@ export class GoogleService {
       return undefined;
     }
 
+    const thread = threadName ? { name: threadName } : threadKey ? { threadKey } : undefined;
+
     const chat = this.getChatApi();
     const response = await chat.spaces.messages.create({
       parent,
-      ...(threadKey ? { threadKey, messageReplyOption: 'REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD' } : {}),
-      requestBody: { text },
+      ...(thread ? { messageReplyOption: replyOption ?? 'REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD' } : {}),
+      requestBody: { text: chatRegelAfbreking(text), ...(thread ? { thread } : {}) },
     });
     return response.data;
+  }
+
+  /**
+   * Stuur een direct bericht (DM) naar een gebruiker als Chat app.
+   * Bestaat de DM space nog niet (gebruiker heeft de app nooit toegevoegd), dan wordt die
+   * aangemaakt namens de gebruiker via domain-wide delegation (scope chat.spaces.create).
+   * @param email  e-mailadres van de gebruiker, bv. 'ict@gezc.org'
+   */
+  async sendDirectMessage({
+    email,
+    text,
+  }: {
+    email: string;
+    text: string;
+  }): Promise<chat_v1.Schema$Message | undefined> {
+    if (process.env.VERZENDEN_CHAT === 'false') {
+      this.logger.log(`Chat sending disabled. Would send DM to ${email}: ${text}`);
+      return undefined;
+    }
+
+    const chat = this.getChatApi();
+    const parent = await this.getDirectMessageSpace(email);
+
+    const response = await chat.spaces.messages.create({
+      parent,
+      requestBody: { text: chatRegelAfbreking(text) },
+    });
+    return response.data;
+  }
+
+  /**
+   * Voeg de Chat app toe aan een space, namens een gebruiker (domain-wide delegation, scope chat.memberships.app).
+   * De gebruiker moet zelf lid zijn van de space. Is de app al lid, dan gebeurt er niets.
+   * @returns true als de app toegevoegd is, false als hij al lid was
+   */
+  async voegAppToeAanSpace({ space, email }: { space: string; email: string }): Promise<boolean> {
+    try {
+      await this.getChatApiAsUser(email, 'https://www.googleapis.com/auth/chat.memberships.app').spaces.members.create({
+        parent: space,
+        requestBody: { member: { name: 'users/app', type: 'BOT' } },
+      });
+      return true;
+    } catch (err) {
+      if ((err as { code?: number }).code === 409) return false; // ALREADY_EXISTS
+      throw err;
+    }
+  }
+
+  /** Zoek de DM space tussen gebruiker en Chat app; maak die aan als hij nog niet bestaat. */
+  // Via delegation namens de gebruiker, omdat app-authenticatie geen e-mailadres als users/{id} accepteert.
+  // spaces.setup geeft een bestaande DM space terug, of maakt hem aan. Resultaat wordt per e-mail gecachet.
+  private async getDirectMessageSpace(email: string): Promise<string> {
+    const cached = this.dmSpaces.get(email);
+    if (cached) return cached;
+
+    const space = await this.getChatApiAsUser(email).spaces.setup({
+      requestBody: {
+        space: { spaceType: 'DIRECT_MESSAGE', singleUserBotDm: true },
+      },
+    });
+    if (!space.data?.name) {
+      throw new Error(`Ophalen/aanmaken DM space voor ${email} mislukt`);
+    }
+
+    this.dmSpaces.set(email, space.data.name);
+    return space.data.name;
   }
 
   async sendHtmlEmail({
@@ -93,6 +171,22 @@ export class GoogleService {
       email: this.credentials.client_email,
       key: this.credentials.private_key,
       scopes: ['https://www.googleapis.com/auth/chat.bot'],
+    });
+
+    return google.chat({ version: 'v1', auth: authClient });
+  }
+
+  /** Chat API namens een gebruiker (domain-wide delegation), voor het aanmaken van een DM en het toevoegen van de app. */
+  private getChatApiAsUser(email: string, scope = 'https://www.googleapis.com/auth/chat.spaces.create'): chat_v1.Chat {
+    if (!this.credentials) {
+      throw new Error('Google credentials not found');
+    }
+
+    const authClient = new google.auth.JWT({
+      email: this.credentials.client_email,
+      key: this.credentials.private_key,
+      scopes: [scope],
+      subject: email,
     });
 
     return google.chat({ version: 'v1', auth: authClient });

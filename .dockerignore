@@ -2,6 +2,6 @@ node_modules
 dist
 .env
 *.json.bak
-google-sa.json
+google-sa*.json
 helios.account.json
 data/

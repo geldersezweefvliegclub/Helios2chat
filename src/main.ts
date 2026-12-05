@@ -44,7 +44,7 @@ async function bootstrap() {
   });
   const logger = new Logger('Application');
 
-  const port = Number(process.env.PORT) || 3000;
+  const port = Number(process.env.PORT) || 3001;
   await app.listen(port);
 
   logger.log(`helios2chat started, listening on port ${port}`);

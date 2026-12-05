@@ -10,7 +10,7 @@ dist/
 *.json.bak
 
 # Runtime secrets
-/google-sa.json
+/google-sa*.json
 /helios.account.json
 /data/
 
@@ -33,3 +33,4 @@ Thumbs.db
 
 # Claude Code
 .claude/
+/chat-koppelingen.json

@@ -3,7 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import * as mqtt from 'mqtt';
 import { RawMqttMessage } from './mqtt.types';
-import { MQTT_HELIOS, HeliosMqttEvent } from './mqtt.events';
+import { MQTT_JOURNAAL, HeliosMqttEvent } from './mqtt.events';
+import { HELIOS_EVENTS_TOPIC, JOURNAAL_TABLE } from '../common/helios-const';
 
 @Injectable()
 export class MqttService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -58,7 +59,7 @@ export class MqttService implements OnApplicationBootstrap, OnApplicationShutdow
 
   private handleMessage(topic: string, payload: Buffer): void {
     switch (topic) {
-      case 'gezc/helios': this.handleHeliosMessage(topic, payload); break;
+      case HELIOS_EVENTS_TOPIC: this.handleHeliosMessage(topic, payload); break;
       default:
         this.logger.debug(`No handler for topic: ${topic}`);
     }
@@ -78,12 +79,15 @@ export class MqttService implements OnApplicationBootstrap, OnApplicationShutdow
 
     const event = new HeliosMqttEvent(
        raw.type,
-       raw.table,
        (data?.voor?.[0]      ?? null) as Record<string, unknown> | null,
        (data?.resultaat?.[0] ?? null) as Record<string, unknown> | null,
        data?.record_id,
     );
 
-    this.eventEmitter.emit(MQTT_HELIOS, event);
+    switch (raw.table) {
+      case JOURNAAL_TABLE: this.eventEmitter.emit(MQTT_JOURNAAL, event); break;
+      default:
+        this.logger.debug(`No handler for table: ${raw.table}`);
+    }
   }
 }

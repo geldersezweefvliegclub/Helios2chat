@@ -2,33 +2,74 @@
 
 NestJS service die Helios koppelt aan Google Chat, in twee richtingen:
 
-1. **MQTT → Google Chat** — luistert naar Helios MQTT berichten (`gezc/helios`) en plaatst berichten in een Google Chat space.
+1. **MQTT → Google Chat** — luistert naar de Helios.js database events (`gezc/helios`) en plaatst berichten in een Google Chat space.
 2. **Google Chat → Helios** — ontvangt Google Chat events (HTTP endpoint van de Chat app) en roept de Helios REST API (helios.js) aan.
 
 De business logica wordt later ingevuld; dit is de basis-opzet, gelijk aan `helios-sync` en `helios2email`.
 
 ## Project structure
 
-- `src/mqtt`: MQTT client; zet berichten op `gezc/helios` om naar een `mqtt.helios` event (`HeliosMqttEvent`).
+- `src/mqtt`: MQTT client; zet berichten op `gezc/helios` per tabel om naar een eigen event (`HeliosMqttEvent`), bv. `oper_journaal` → `mqtt.journaal` (zie `mqtt.events.ts`), net als in `helios-sync`.
 - `src/helios`: Helios API/login services.
 - `src/google`: Google Chat (berichten plaatsen als Chat app) en Gmail (foutmeldingen).
 - `src/common`: gedeelde services (foutmail naar ICT).
-- `src/mqtt2chat`: worker die `mqtt.helios` events verwerkt en naar Google Chat post.
+- `src/mqtt2chat`: workers die met `@OnEvent` naar de MQTT events luisteren en naar Google Chat posten, één worker per tabel (`JournaalWorker` voor `mqtt.journaal`).
 - `src/chat2helios`: `POST /chat/events` controller + service die Chat events naar de Helios API vertaalt. Requests worden gecontroleerd door `ChatAuthGuard` (Google ID token).
 
 ## Setup
 
 1. Copy `.env.example` to `.env` and fill in the values.
 2. Copy `helios.account.json.example` to `helios.account.json` and fill in the Helios credentials.
-3. Place your Google service account JSON at the path configured in `GOOGLE_CREDENTIALS_PATH`.
-4. Google Cloud console → Google Chat API → Configuration:
+3. Copy `chat-koppelingen.json.example` to `chat-koppelingen.json` (zie *Journaal → Google Chat*).
+4. Place your Google service account JSON at the path configured in `GOOGLE_CREDENTIALS_PATH`.
+5. Google Cloud console → Google Chat API → Configuration:
    - Connection settings: **HTTP endpoint URL** = `https://<host>/chat/events`
    - Zet dezelfde URL in `GOOGLE_CHAT_AUDIENCE`.
-5. Install dependencies:
+6. Install dependencies:
 
 ```bash
 npm install
 ```
+
+## Journaal → Google Chat
+
+Bij toevoegen, aanpassen en verwijderen van een journaal (`oper_journaal`) wordt een bericht geplaatst:
+
+```
+**NIEUW** | **AANGEPAST** | **VERWIJDERD**
+Titel: **<titel>**
+<categorie>
+<omschrijving>
+
+Beoordeeld: <technicus>
+Afgetekend: <afgetekend door>
+```
+
+De namen worden opgehaald met `Journaal/GetObjects` van de Helios API.
+
+Configuratie in `chat-koppelingen.json` (pad via `GOOGLE_CHAT_KOPPELINGEN`, zie `chat-koppelingen.json.example`),
+met links uit Google Chat (*Link kopiëren*). Na aanpassen is een herstart nodig.
+
+```json
+{
+  "beheerder": "ict@gezc.org",
+  "vliegtuigen": {
+    "space": "https://chat.google.com/room/<SPACE>",
+    "mappings": [
+      { "id": 224, "naam": "PH-1058 (E1)", "bericht": "https://chat.google.com/room/<SPACE>/<THREAD>" }
+    ]
+  },
+  "rollend": { "space": "https://chat.google.com/room/<SPACE>" }
+}
+```
+
+- **Vliegtuig**: reactie in de thread van het bericht in `mappings` (`id` = VLIEGTUIG_ID, `naam` is alleen ter info).
+  Is `bericht` leeg of ontbreekt het vliegtuig, dan maakt de app zelf een thread per vliegtuig aan in `vliegtuigen.space`.
+- **Rollend materieel**: nieuw bericht (geen reactie) in `rollend.space`.
+
+Bij het opstarten voegt de Chat app zichzelf toe aan alle geconfigureerde spaces, namens `beheerder`.
+Die gebruiker moet lid zijn van de spaces en het service account heeft domain-wide delegation nodig voor scope
+`https://www.googleapis.com/auth/chat.memberships.app`.
 
 ## Run locally
 

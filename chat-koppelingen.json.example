@@ -1,0 +1,21 @@
+{
+  "beheerder": "ict@gezc.org",
+  "vliegtuigen": {
+    "space": "https://chat.google.com/room/SPACE_ID",
+    "mappings": [
+      {
+        "id": 224,
+        "naam": "PH-1058 (E1)",
+        "bericht": "https://chat.google.com/room/SPACE_ID/THREAD_ID"
+      },
+      {
+        "id": 226,
+        "naam": "PH-1076 (E2)",
+        "bericht": ""
+      }
+    ]
+  },
+  "rollend": {
+    "space": "https://chat.google.com/room/SPACE_ID"
+  }
+}

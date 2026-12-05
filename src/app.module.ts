@@ -17,11 +17,11 @@ import { Chat2HeliosModule } from './chat2helios/chat2helios.module';
       isGlobal: true,
       validationSchema: Joi.object({
         // HTTP
-        PORT: Joi.number().default(3000),
+        PORT: Joi.number().default(3001),
 
         // MQTT
         MQTT_BROKER_URL: Joi.string().optional(),
-        MQTT_TOPIC: Joi.string().default('gezc/+'),
+        MQTT_TOPIC: Joi.string().default('gezc/helios'),
         MQTT_USERNAME: Joi.string().optional().allow(''),
         MQTT_PASSWORD: Joi.string().optional().allow(''),
 
@@ -35,9 +35,10 @@ import { Chat2HeliosModule } from './chat2helios/chat2helios.module';
         GOOGLE_CHAT_AUDIENCE: Joi.string().optional().allow(''),
         GOOGLE_CHAT_VERIFY: Joi.string().optional().allow(''),
         VERZENDEN_CHAT: Joi.string().optional().allow(''),
+        GOOGLE_CHAT_KOPPELINGEN: Joi.string().optional().allow(''),
 
         // Error notifications
-        ICT_EMAIL: Joi.string().email().default('ict@gezc.org'),
+        ICT_EMAIL: Joi.string().email().empty('').default('ict@gezc.org'),
         VERZENDEN_EMAIL: Joi.string().optional().allow(''),
 
         // Cron

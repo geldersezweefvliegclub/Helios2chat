@@ -24,8 +24,9 @@ COPY --from=builder /usr/src/app/dist ./dist
 # Default env var paths (overridden by docker-compose environment section)
 ENV HELIOS_CREDENTIAL_FILE=/data/helios.account.json
 ENV GOOGLE_CREDENTIALS_PATH=/data/google-sa.json
-ENV PORT=3000
+ENV GOOGLE_CHAT_KOPPELINGEN=/data/chat-koppelingen.json
+ENV PORT=3001
 
-EXPOSE 3000
+EXPOSE 3001
 
 CMD ["node", "dist/main.js"]
