@@ -20,8 +20,8 @@ import { Chat2HeliosModule } from './chat2helios/chat2helios.module';
         PORT: Joi.number().default(3001),
 
         // MQTT
-        MQTT_BROKER_URL: Joi.string().optional(),
-        MQTT_TOPIC: Joi.string().default('gezc/helios'),
+        MQTT_BROKER_URL: Joi.string().optional().allow(''),
+        MQTT_TOPIC: Joi.string().empty('').default('gezc/helios'),   // leeg = gezc/helios
         MQTT_USERNAME: Joi.string().optional().allow(''),
         MQTT_PASSWORD: Joi.string().optional().allow(''),
 

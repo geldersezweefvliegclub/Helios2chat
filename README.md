@@ -88,4 +88,5 @@ npm start
 
 - Chat berichten versturen kan uitgezet worden met `VERZENDEN_CHAT=false`, e-mail met `VERZENDEN_EMAIL=false`.
 - `GOOGLE_CHAT_VERIFY=false` zet de token-controle op `/chat/events` uit — alleen voor lokaal ontwikkelen.
-- Zonder `MQTT_BROKER_URL` start de service zonder MQTT.
+- Zonder `MQTT_BROKER_URL` start de service zonder MQTT (en zonder heartbeat).
+- **Heartbeat:** na het opstarten, iedere minuut (cron, op seconde 0, alle applicaties tegelijk) en bij iedere ERROR in de log stuurt de service een heartbeat op `gezc/heartbeat/<applicatie>/<INSTANCE>`, retained (`{NAAM: '<applicatie>/<INSTANCE>', STATUS_GOED, TIJD, DETAILS: {UPTIME, VERSIE, LAATSTE_FOUT_TIJD, LAATSTE_FOUT}}`), zie `heartbeat.service.ts`, `heartbeat.bericht.ts` en `heartbeat.transport.ts` in de `mqtt` map. Bij netjes afsluiten volgt `Applicatie gestopt`; bij een onverwachte verbreking verstuurt de broker de Last Will (`STATUS_GOED: false`). Fouten worden een seconde gebufferd; meer dan 5 per seconde geeft `Heel veel fouten`. Helios.js toont de status via `SysteemStatus/GetSystemStatus` (handleiding 7.6). Een verbroken MQTT verbinding wordt iedere 5 seconden opnieuw opgezet. Geef iedere installatie een eigen `INSTANCE`.

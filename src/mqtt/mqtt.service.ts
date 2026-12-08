@@ -2,9 +2,13 @@ import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } fro
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import * as mqtt from 'mqtt';
+import { lastWill } from './heartbeat.bericht';
 import { RawMqttMessage } from './mqtt.types';
-import { MQTT_JOURNAAL, HeliosMqttEvent } from './mqtt.events';
+import { MQTT_JOURNAAL, HeliosMqttEvent, MQTT_VERBONDEN } from './mqtt.events';
 import { HELIOS_EVENTS_TOPIC, JOURNAAL_TABLE } from '../common/helios-const';
+
+// wachttijd tussen pogingen om een verbroken verbinding met de broker te herstellen
+const RECONNECT_PERIOD = 5000;
 
 @Injectable()
 export class MqttService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -19,7 +23,7 @@ export class MqttService implements OnApplicationBootstrap, OnApplicationShutdow
   onApplicationBootstrap(): void {
     const brokerUrl = this.configService.get<string>('MQTT_BROKER_URL');
     if (!brokerUrl) {
-      this.logger.warn('MQTT_BROKER_URL not set, MQTT disabled');
+      this.logger.warn('MQTT_BROKER_URL niet gezet, MQTT staat uit (geen journaal berichten naar Google Chat en geen heartbeat)');
       return;
     }
 
@@ -27,10 +31,13 @@ export class MqttService implements OnApplicationBootstrap, OnApplicationShutdow
     const username = this.configService.get<string>('MQTT_USERNAME') || undefined;
     const password = this.configService.get<string>('MQTT_PASSWORD') || undefined;
 
-    this.client = mqtt.connect(brokerUrl, { username, password });
+    // na een verbroken verbinding herstelt de mqtt-library hem zelf, iedere RECONNECT_PERIOD ms. Valt de verbinding
+    // onverwacht weg, dan verstuurt de broker namens ons de Last Will: een heartbeat met STATUS_GOED = false
+    this.client = mqtt.connect(brokerUrl, { username, password, reconnectPeriod: RECONNECT_PERIOD, will: lastWill() });
 
     this.client.on('connect', () => {
       this.logger.log(`Connected to MQTT broker: ${brokerUrl}`);
+      this.eventEmitter.emit(MQTT_VERBONDEN);
       this.client.subscribe(topic, (err) => {
         if (err) {
           this.logger.error(`Failed to subscribe to ${topic}: ${err.message}`);
@@ -48,9 +55,27 @@ export class MqttService implements OnApplicationBootstrap, OnApplicationShutdow
       this.logger.error(`MQTT error: ${err.message}`);
     });
 
+    this.client.on('offline', () => {
+      this.logger.warn(`MQTT broker niet bereikbaar, opnieuw verbinden iedere ${RECONNECT_PERIOD / 1000} seconden`);
+    });
+
     this.client.on('disconnect', () => {
       this.logger.warn('MQTT connection lost');
     });
+  }
+
+  // is er nu een verbinding met de broker?
+  isVerbonden(): boolean {
+    return this.client?.connected ?? false;
+  }
+
+  // verstuurt een bericht als JSON op een topic (bijv. de heartbeat), zonder verbinding een fout. Met retain bewaart
+  // de broker het bericht als laatste van dit topic
+  async publishRaw(topic: string, bericht: unknown, retain = false): Promise<void> {
+    if (!this.isVerbonden()) {
+      throw new Error('Geen verbinding met de MQTT broker');
+    }
+    await this.client.publishAsync(topic, JSON.stringify(bericht), { qos: 0, retain });
   }
 
   onApplicationShutdown(): void {
