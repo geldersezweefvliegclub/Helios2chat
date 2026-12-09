@@ -10,7 +10,7 @@ De business logica wordt later ingevuld; dit is de basis-opzet, gelijk aan `heli
 ## Project structure
 
 - `src/mqtt`: MQTT client; zet berichten op `gezc/helios` per tabel om naar een eigen event (`HeliosMqttEvent`), bv. `oper_journaal` → `mqtt.journaal` (zie `mqtt.events.ts`), net als in `helios-sync`.
-- `src/helios`: Helios API/login services.
+- `src/helios`: Helios API/login services. De koppeling blijft ingelogd bij Helios.js, net als de starttoren: bij de eerste aanroep wordt één keer ingelogd (`Login/Login`, Basic auth met `HELIOS_USERNAME`/`HELIOS_PASSWORD`), daarna wordt het access token iedere 10 minuten vernieuwd met het refresh token (`Login/refresh`). Geeft een aanroep toch een 401, dan wordt het token vernieuwd en de aanroep herhaald; alleen als vernieuwen niet lukt wordt opnieuw ingelogd.
 - `src/google`: Google Chat (berichten plaatsen als Chat app) en Gmail (foutmeldingen).
 - `src/common`: gedeelde services (foutmail naar ICT).
 - `src/mqtt2chat`: workers die met `@OnEvent` naar de MQTT events luisteren en naar Google Chat posten, één worker per tabel (`JournaalWorker` voor `mqtt.journaal`).
@@ -29,6 +29,12 @@ De business logica wordt later ingevuld; dit is de basis-opzet, gelijk aan `heli
 
 ```bash
 npm install
+```
+
+Tests (o.a. inloggen en vernieuwen van de Helios sessie tegen een nep Helios.js server):
+
+```bash
+npm test
 ```
 
 ## Journaal → Google Chat

@@ -45,7 +45,7 @@ export class Chat2HeliosService {
     this.logger.debug(`Bericht: ${event.message?.argumentText ?? event.message?.text}`);
 
     // TODO: business logica — bericht interpreteren en Helios REST API aanroepen, bv.:
-    // await this.loginService.login();
+    // await this.loginService.zorgVoorSessie();   // logt alleen in als er nog geen sessie is
     // await this.apiService.post('...', { ... });
     return {};
   }

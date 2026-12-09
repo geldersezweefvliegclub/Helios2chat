@@ -117,7 +117,8 @@ export class JournaalWorker {
 
   /** Haal het journaal op via de Helios API, inclusief namen van categorie, technicus, aftekenaar, etc. */
   private async ophalen(id: number, guid: string, datum: string | undefined, verwijderd: boolean): Promise<JournaalRecord> {
-    await this.loginService.login();
+    // alleen inloggen als er nog geen sessie is; een verlopen token vernieuwt de ApiService zelf (401)
+    await this.loginService.zorgVoorSessie();
 
     const params: Record<string, string> = { GUID: guid, VERWIJDERD: String(verwijderd) };
     // zonder datum filtert GetObjects op het huidige jaar. DATUM komt als ISO string (UTC), de API wil YYYY-MM-DD;
