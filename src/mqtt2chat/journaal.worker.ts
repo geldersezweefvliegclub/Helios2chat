@@ -30,7 +30,7 @@ interface GetObjectsResponse<T> {
   dataset: T[];
 }
 
-type Actie = 'NIEUW' | 'AANGEPAST' | 'VERWIJDERD';
+type Actie = 'NIEUW' | 'AANGEPAST' | 'VERWIJDERD' | 'HERSTELD';
 
 /**
  * Luistert naar Helios journaal events (oper_journaal, event MQTT_JOURNAAL) en zet ze om naar Google Chat berichten.
@@ -40,6 +40,9 @@ type Actie = 'NIEUW' | 'AANGEPAST' | 'VERWIJDERD';
 @Injectable()
 export class JournaalWorker {
   private readonly logger = new Logger(JournaalWorker.name);
+  // events worden een voor een verwerkt, zodat de volgorde in Chat klopt en er per vliegtuig maar een thread
+  // aangemaakt wordt als er twee events tegelijk binnenkomen
+  private wachtrij: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly googleService: GoogleService,
@@ -57,12 +60,16 @@ export class JournaalWorker {
   async onJournaalGewijzigd(event: HeliosMqttEvent): Promise<void> {
     this.logger.debug(`Journaal event: ${event.type} (id: ${event.recordId})`);
 
-    try {
-      await this.verwerkEvent(event);
-    } catch (err) {
-      this.logger.error(`Journaal ${event.type} (id: ${event.recordId}) naar Chat mislukt: ${err}`);
-      await this.errorMailService.sendError(`MQTT → Chat: journaal ${event.type} (id: ${event.recordId}) mislukt`, err);
-    }
+    const verwerk = async () => {
+      try {
+        await this.verwerkEvent(event);
+      } catch (err) {
+        this.logger.error(`Journaal ${event.type} (id: ${event.recordId}) naar Chat mislukt: ${err}`);
+        await this.errorMailService.sendError(`MQTT → Chat: journaal ${event.type} (id: ${event.recordId}) mislukt`, err);
+      }
+    };
+    this.wachtrij = this.wachtrij.then(verwerk);
+    await this.wachtrij;
   }
 
   private async verwerkEvent(event: HeliosMqttEvent): Promise<void> {
@@ -77,8 +84,10 @@ export class JournaalWorker {
         await this.verstuur('VERWIJDERD', event.voor, true);
         break;
       case HERSTEL:
+        await this.verstuur('HERSTELD', event.resultaat, false);
+        break;
       case ELIMINEER:
-        // geen bericht: herstel/permanent verwijderen volgen altijd op een eerder VERWIJDERD bericht
+        // geen bericht: permanent verwijderen volgt altijd op een eerder VERWIJDERD bericht
         break;
       default:
         this.logger.warn(`Onbekend journaal event type: ${event.type}`);
@@ -111,8 +120,8 @@ export class JournaalWorker {
     await this.loginService.login();
 
     const params: Record<string, string> = { GUID: guid, VERWIJDERD: String(verwijderd) };
-    // zonder datum filtert GetObjects op het huidige jaar. Bereik van een dag ervoor t/m een dag erna i.v.m. tijdzones;
-    // DATUM komt als '2026-09-20 17:37:04' (PHP) of ISO string (Helios.js), de API wil YYYY-MM-DD
+    // zonder datum filtert GetObjects op het huidige jaar. DATUM komt als ISO string (UTC), de API wil YYYY-MM-DD;
+    // daarom een bereik van een dag ervoor t/m een dag erna i.v.m. de tijdzone
     const dag = datum ? new Date(`${datum.slice(0, 10)}T12:00:00Z`) : undefined;
     if (dag && !isNaN(dag.getTime())) {
       const verschuif = (dagen: number) => new Date(dag.getTime() + dagen * 86_400_000).toISOString().slice(0, 10);
@@ -152,11 +161,22 @@ export class JournaalWorker {
     const threadKey = `vliegtuig-${vliegtuigId}`;
     try {
       await this.googleService.sendChatMessage({ space, threadKey, text: tekst, replyOption: 'REPLY_MESSAGE_OR_FAIL' });
-    } catch {
-      // thread bestaat nog niet: eerst een bericht met de naam van het vliegtuig, daarna de reactie
+    } catch (err) {
+      // alleen als de thread nog niet bestaat (NOT_FOUND) een nieuwe beginnen; andere fouten (rechten, quota,
+      // netwerk) gaan door naar de foutafhandeling, anders komen er bij een storing dubbele kopberichten
+      if (!this.isThreadNietGevonden(err)) {
+        throw err;
+      }
+      // eerst een bericht met de naam van het vliegtuig, daarna de reactie
       await this.googleService.sendChatMessage({ space, threadKey, text: `**${journaal.REG_CALL}**` });
       await this.googleService.sendChatMessage({ space, threadKey, text: tekst, replyOption: 'REPLY_MESSAGE_OR_FAIL' });
     }
+  }
+
+  /** Geeft de Chat API aan dat de thread (nog) niet bestaat? De googleapis client zet de HTTP status in code. */
+  private isThreadNietGevonden(err: unknown): boolean {
+    const fout = err as { code?: number | string; status?: number };
+    return fout?.code === 404 || fout?.code === '404' || fout?.status === 404;
   }
 
   /** Rollend materieel: nieuw bericht (geen reactie) in de space Rollend. */

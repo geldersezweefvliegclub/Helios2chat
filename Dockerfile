@@ -22,7 +22,6 @@ RUN npm ci --omit=dev
 COPY --from=builder /usr/src/app/dist ./dist
 
 # Default env var paths (overridden by docker-compose environment section)
-ENV HELIOS_CREDENTIAL_FILE=/data/helios.account.json
 ENV GOOGLE_CREDENTIALS_PATH=/data/google-sa.json
 ENV GOOGLE_CHAT_KOPPELINGEN=/data/chat-koppelingen.json
 ENV PORT=3001

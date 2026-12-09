@@ -26,7 +26,9 @@ import { Chat2HeliosModule } from './chat2helios/chat2helios.module';
         MQTT_PASSWORD: Joi.string().optional().allow(''),
 
         // Helios API
-        HELIOS_CREDENTIAL_FILE: Joi.string().optional(),
+        HELIOS_URL: Joi.string().uri().required(),
+        HELIOS_USERNAME: Joi.string().required(),
+        HELIOS_PASSWORD: Joi.string().required(),
 
         // Google (Chat app + Gmail)
         GOOGLE_CREDENTIALS_PATH: Joi.string().required(),

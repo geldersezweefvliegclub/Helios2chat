@@ -1,5 +1,5 @@
-// types zoals Helios.js ze op gezc/helios publiceert (zie MqttEventsListener in Helios.js). Op hetzelfde topic
-// komen ook andere berichten (bv. factuur_upload van FacturenService); die worden per tabel genegeerd:
+// types zoals Helios.js ze op MQTT_TOPIC (standaard gezc/helios) publiceert, zie MqttEventsListener in Helios.js.
+// Andere berichten van Helios.js (bv. factuur_upload) staan op een eigen subtopic en komen hier niet binnen:
 //   toevoegen  - AddObject
 //   aanpassen  - UpdateObject
 //   verwijderd - DeleteObject (soft delete, VERWIJDERD van false naar true)
@@ -11,7 +11,7 @@ export interface RawMqttMessage {
    type: HeliosMqttType;
    table: string;
    data: RawHeliosMqttData;
-   timestamp: string; // lokale tijd 'YYYY-MM-DD HH:mm:ss', zoals de PHP versie
+   timestamp: string; // tijdstip van publiceren
 }
 
 export interface RawHeliosMqttData {

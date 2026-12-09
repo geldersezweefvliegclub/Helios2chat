@@ -19,7 +19,7 @@ De business logica wordt later ingevuld; dit is de basis-opzet, gelijk aan `heli
 ## Setup
 
 1. Copy `.env.example` to `.env` and fill in the values.
-2. Copy `helios.account.json.example` to `helios.account.json` and fill in the Helios credentials.
+2. Fill in `HELIOS_URL`, `HELIOS_USERNAME` and `HELIOS_PASSWORD` in `.env` (the Helios.js account of this koppeling).
 3. Copy `chat-koppelingen.json.example` to `chat-koppelingen.json` (zie *Journaal → Google Chat*).
 4. Place your Google service account JSON at the path configured in `GOOGLE_CREDENTIALS_PATH`.
 5. Google Cloud console → Google Chat API → Configuration:

@@ -8,11 +8,9 @@ services:
     ports:
       - "3001:3001"
     volumes:
-      # Runtime secrets: Helios account + Google service account
-      - ./data/helios.account.json:/data/helios.account.json:ro
+      # Runtime secrets: Google service account (het Helios account staat in .env)
       - ./data/google-sa.json:/data/google-sa.json:ro
       - ./chat-koppelingen.json:/data/chat-koppelingen.json:ro
     environment:
-      HELIOS_CREDENTIAL_FILE: /data/helios.account.json
       GOOGLE_CREDENTIALS_PATH: /data/google-sa.json
       GOOGLE_CHAT_KOPPELINGEN: /data/chat-koppelingen.json

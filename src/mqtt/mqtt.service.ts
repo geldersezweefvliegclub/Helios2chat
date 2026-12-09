@@ -5,7 +5,7 @@ import * as mqtt from 'mqtt';
 import { lastWill } from './heartbeat.bericht';
 import { RawMqttMessage } from './mqtt.types';
 import { MQTT_JOURNAAL, HeliosMqttEvent, MQTT_VERBONDEN } from './mqtt.events';
-import { HELIOS_EVENTS_TOPIC, JOURNAAL_TABLE } from '../common/helios-const';
+import { JOURNAAL_TABLE } from '../common/helios-const';
 
 // wachttijd tussen pogingen om een verbroken verbinding met de broker te herstellen
 const RECONNECT_PERIOD = 5000;
@@ -14,6 +14,8 @@ const RECONNECT_PERIOD = 5000;
 export class MqttService implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(MqttService.name);
   private client!: mqtt.MqttClient;
+  // topic waarop Helios.js iedere database wijziging publiceert (MQTT_TOPIC, standaard gezc/helios)
+  private topic = '';
 
   constructor(
      private readonly configService: ConfigService,
@@ -27,7 +29,8 @@ export class MqttService implements OnApplicationBootstrap, OnApplicationShutdow
       return;
     }
 
-    const topic    = this.configService.get<string>('MQTT_TOPIC');
+    const topic    = this.configService.get<string>('MQTT_TOPIC') ?? 'gezc/helios';
+    this.topic     = topic;
     const username = this.configService.get<string>('MQTT_USERNAME') || undefined;
     const password = this.configService.get<string>('MQTT_PASSWORD') || undefined;
 
@@ -84,7 +87,7 @@ export class MqttService implements OnApplicationBootstrap, OnApplicationShutdow
 
   private handleMessage(topic: string, payload: Buffer): void {
     switch (topic) {
-      case HELIOS_EVENTS_TOPIC: this.handleHeliosMessage(topic, payload); break;
+      case this.topic: this.handleHeliosMessage(topic, payload); break;
       default:
         this.logger.debug(`No handler for topic: ${topic}`);
     }
