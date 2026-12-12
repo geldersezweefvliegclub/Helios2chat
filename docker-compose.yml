@@ -11,6 +11,8 @@ services:
       # Runtime secrets: Google service account (het Helios account staat in .env)
       - ./data/google-sa.json:/data/google-sa.json:ro
       - ./chat-koppelingen.json:/data/chat-koppelingen.json:ro
+      - ./access-logs:/logs/access
     environment:
       GOOGLE_CREDENTIALS_PATH: /data/google-sa.json
+      ACCESS_LOG_DIR: /logs/access     # access log per dag, 31 dagen bewaard
       GOOGLE_CHAT_KOPPELINGEN: /data/chat-koppelingen.json

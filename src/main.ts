@@ -3,6 +3,8 @@ import 'dotenv/config';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { maakAccessLog } from './common/access-log';
 import { AppModule } from './app.module';
 import { WinstonModule } from 'nest-winston';
 import * as winston from 'winston';
@@ -42,10 +44,22 @@ const createLogger = () => WinstonModule.createLogger({
 
 async function bootstrap() {
   // HTTP app (i.p.v. createApplicationContext) omdat Google Chat events via HTTP binnenkomen
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: createLogger(),
   });
   const logger = new Logger('Application');
+
+  // Achter een reverse proxy (Nginx Proxy Manager) is req.ip anders het adres van de proxy. Met TRUST_PROXY (bijv. 1)
+  // neemt Express het echte adres van de client uit X-Forwarded-For, o.a. voor de access log
+  if (process.env.TRUST_PROXY !== undefined) {
+    app.set('trust proxy', /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY);
+  }
+
+  // Access log van alle HTTP requests in het combined formaat, als ACCESS_LOG_DIR gezet is (zie access-log.ts)
+  const accessLog = maakAccessLog();
+  if (accessLog) {
+    app.use(accessLog);
+  }
 
   const port = Number(process.env.PORT) || 3001;
   await app.listen(port);
