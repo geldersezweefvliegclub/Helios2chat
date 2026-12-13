@@ -28,4 +28,8 @@ ENV PORT=3001
 
 EXPOSE 3001
 
+# Docker healthcheck op GET /Health: gezond zolang de heartbeat STATUS_GOED is (src/mqtt/health.controller.ts)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD node -e "require('http').get('http://localhost:'+(process.env.PORT||3001)+'/Health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
+
 CMD ["node", "dist/main.js"]
