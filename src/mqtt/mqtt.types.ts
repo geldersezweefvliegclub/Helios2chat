@@ -1,5 +1,5 @@
 // types zoals Helios.js ze op MQTT_TOPIC (standaard gezc/helios) publiceert, zie MqttEventsListener in Helios.js.
-// Andere berichten van Helios.js (bv. factuur_upload) staan op een eigen subtopic en komen hier niet binnen:
+// Andere berichten van Helios.js (bv. factuur_contributie en factuur_ddwv) staan op een eigen subtopic en komen hier niet binnen:
 //   toevoegen  - AddObject
 //   aanpassen  - UpdateObject
 //   verwijderd - DeleteObject (soft delete, VERWIJDERD van false naar true)
