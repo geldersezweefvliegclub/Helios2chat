@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { chat_v1, gmail_v1, google } from 'googleapis';
 import * as fs from 'node:fs';
+import { bewaarMail, isProductie, omgevingMelding } from '../common/omgeving';
 import { chatRegelAfbreking } from './chat-tekst';
 
 @Injectable()
@@ -10,6 +11,7 @@ export class GoogleService {
   private readonly dmSpaces = new Map<string, string>();
 
   constructor() {
+    this.logger.log(omgevingMelding());
     const path = process.env.GOOGLE_CREDENTIALS_PATH;
     this.credentials = path && fs.existsSync(path)
       ? JSON.parse(fs.readFileSync(path, { encoding: 'utf8' }))
@@ -137,8 +139,8 @@ export class GoogleService {
     cc?: string[];
     bcc?: string[];
   }): Promise<void> {
-    if (process.env.VERZENDEN_EMAIL === 'false') {
-      this.logger.log(`Email sending disabled. Would send to: to=${to}, cc=${cc}, bcc=${bcc}`);
+    if (!isProductie()) {
+      this.logger.log(bewaarMail({ from: process.env.GOOGLE_ADMIN_EMAIL, to, cc, bcc, subject, html }));
       return;
     }
 

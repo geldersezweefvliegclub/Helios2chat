@@ -41,7 +41,8 @@ import { Chat2HeliosModule } from './chat2helios/chat2helios.module';
 
         // Error notifications
         ICT_EMAIL: Joi.string().email().empty('').default('ict@gezc.org'),
-        VERZENDEN_EMAIL: Joi.string().optional().allow(''),
+        NODE_ENV: Joi.string().optional().allow(''),   // alleen production of productie verstuurt e-mail
+        MAIL_LOG_DIR: Joi.string().optional().allow(''),   // niet verstuurde mails als HTML, standaard ./mail-log/
 
         // Cron
         CRON_TIMEZONE: Joi.string().optional(),
