@@ -1,8 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-const REFRESH_COOKIE = 'Refresh';   // naam van de cookie met het refresh token (Helios.js LoginController)
-
-/** Antwoord van Helios.js Login/Login en Login/refresh; het refresh token komt als cookie mee */
+/** Antwoord van Helios.js Login/Systeem */
 export interface LoginTokenResponse {
   Authentication: { AccessToken: string; ExpiresInMs: number };
 }
@@ -26,11 +24,7 @@ export class ApiService {
   private bearerToken: string | null = null;
   private tokenVerlooptOp: number | null = null;   // verloopmoment van het access token (ms), uit de JWT
 
-  // Het refresh token. Helios.js stuurt het als httpOnly cookie mee met Login/Login en Login/refresh; een browser
-  // bewaart die cookie zelf, wij bewaren hem hier en sturen hem mee met Login/refresh (zie vernieuwToken)
-  private refreshCookie: string | null = null;
-
-  // volledig opnieuw inloggen (LoginService.login), wordt door de LoginService geregistreerd
+  // inloggen (LoginService.login), wordt door de LoginService geregistreerd
   private herlogin: (() => Promise<boolean>) | null = null;
 
   // lopend herstel van de sessie, gedeeld door gelijktijdige aanroepen die allemaal een 401 kregen
@@ -45,17 +39,13 @@ export class ApiService {
     this.baseUrl = url.endsWith('/') ? url : `${url}/`;
   }
 
-  // opslaan van het token dat we met inloggen hebben verkregen; zonder token ook het refresh token vergeten
+  // opslaan van het token dat we met inloggen hebben verkregen, zonder token het token vergeten
   setBearerToken(token?: string): void {
     this.zetToken(token);
-    if (!token) {
-      this.refreshCookie = null;
-    }
   }
 
   /** Is er een access token (dus een sessie die we kunnen gebruiken of vernieuwen)? */
-  // Hebben we een access token dat nog niet verlopen is? Een verlopen token wordt hier vergeten (het refresh token
-  // niet, daarmee kan de sessie nog vernieuwd worden).
+  // Hebben we een access token dat nog niet verlopen is? Een verlopen token wordt hier vergeten.
   heeftToken(): boolean {
     this.tokenVerlopen();
     return !!this.bearerToken;
@@ -82,45 +72,10 @@ export class ApiService {
     this.herlogin = herlogin;
   }
 
-  // Nieuw access token ophalen met het refresh token (POST Login/refresh), zoals Pegasus dat ook doet. Helios.js
-  // geeft daarbij ook een nieuw refresh token (sliding expiry), dus zolang we regelmatig vernieuwen blijven we
-  // ingelogd zonder opnieuw met inlognaam en wachtwoord in te loggen.
-  async vernieuwToken(): Promise<boolean> {
-    if (!this.refreshCookie) {
-      return false;
-    }
-    try {
-      const response = await fetch(this.baseUrl + 'Login/refresh', {
-        method: 'POST',
-        headers: { Cookie: `${REFRESH_COOKIE}=${this.refreshCookie}` },
-      });
-      if (!response.ok) {
-        this.logger.warn(`Token vernieuwen mislukt: ${response.status}`);
-        return false;
-      }
-      this.bewaarRefreshCookie(response);
-      const login = (await response.json()) as LoginTokenResponse;
-      const token = login?.Authentication?.AccessToken;
-      if (!token) {
-        return false;
-      }
-      this.zetToken(token);
-      this.logger.verbose('Token vernieuwd');
-      return true;
-    } catch (e) {
-      this.logger.warn(`Token vernieuwen mislukt: ${(e as Error)?.message ?? e}`);
-      return false;
-    }
-  }
-
-  // Het access token is verlopen of ongeldig (401): eerst vernieuwen met het refresh token, lukt dat niet dan
-  // volledig opnieuw inloggen. Gelijktijdige aanroepen delen één poging.
+  // Het access token is verlopen of ongeldig (401): opnieuw inloggen. Gelijktijdige aanroepen delen één poging.
   private herstelSessie(): Promise<boolean> {
     if (!this.herstel) {
       this.herstel = (async () => {
-        if (await this.vernieuwToken()) {
-          return true;
-        }
         this.logger.warn('Helios-sessie verlopen, opnieuw inloggen...');
         return this.herlogin ? await this.herlogin() : false;
       })().finally(() => (this.herstel = null));
@@ -128,24 +83,12 @@ export class ApiService {
     return this.herstel;
   }
 
-  // De Refresh cookie uit het antwoord van Login/Login of Login/refresh bewaren
-  private bewaarRefreshCookie(response: Response): void {
-    const cookies: string[] = response.headers.getSetCookie?.() ?? [];
-    for (const cookie of cookies) {
-      const [naamWaarde] = cookie.split(';');
-      const idx = naamWaarde.indexOf('=');
-      if (idx > 0 && naamWaarde.substring(0, idx).trim() === REFRESH_COOKIE) {
-        this.refreshCookie = naamWaarde.substring(idx + 1).trim();
-      }
-    }
-  }
-
   // Verstuur het request met het bearer token. Krijgen we een 401 terwijl we ons eigen token meestuurden, dan de
-  // sessie herstellen (vernieuwen of opnieuw inloggen) en het request één keer opnieuw versturen. Niet voor de
-  // Login/ endpoints zelf en niet als de aanroeper zelf een Authorization header meegeeft (Basic auth bij inloggen).
+  // sessie herstellen (opnieuw inloggen) en het request één keer opnieuw versturen. Niet voor de
+  // Login/ endpoints zelf: daar hoort geen token bij.
   private async verstuur(path: string, url: string | URL, method: string, headers: Headers, body?: string): Promise<Response> {
     const loginUrl = path.toLowerCase().startsWith('login/');
-    // verlopen token (of herstel al bezig): eerst de sessie herstellen (vernieuwen of opnieuw inloggen), scheelt een 401
+    // verlopen token (of herstel al bezig): eerst de sessie herstellen (opnieuw inloggen), scheelt een 401
     if (!headers.has('Authorization') && !loginUrl && (this.tokenVerlopen() || this.herstel)) {
       await this.herstelSessie();
     }
@@ -154,7 +97,7 @@ export class ApiService {
       this.logger.verbose(`Nog niet ingelogd voor ${method} ${path}, eerst inloggen`);
       await this.herlogin();
     }
-    const eigenBearer = !headers.has('Authorization') && !!this.bearerToken;
+    const eigenBearer = !loginUrl && !headers.has('Authorization') && !!this.bearerToken;
     const verstuurdToken = this.bearerToken;
     if (eigenBearer) {
       headers.set('Authorization', `Bearer ${this.bearerToken}`);
@@ -164,9 +107,6 @@ export class ApiService {
 
     this.logger.debug(`${method} ${url}`);
     let response = await fetch(url, { method, headers, body });
-    if (loginUrl) {
-      this.bewaarRefreshCookie(response);
-    }
 
     // is het token intussen al vernieuwd (door een gelijktijdige aanroep), dan direct opnieuw proberen
     if (response.status === 401 && eigenBearer && !loginUrl &&
