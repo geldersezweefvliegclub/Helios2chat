@@ -1,13 +1,171 @@
 # helios2chat
 
-NestJS service die Helios koppelt aan Google Chat, in twee richtingen:
+Koppeling (NestJS) tussen Helios.js en Google Chat. Een melding in het journaal van een vliegtuig of het rollend materieel
+komt automatisch in de juiste Chat space.
 
-1. **MQTT → Google Chat** — luistert naar de Helios.js database events (`gezc/helios`) en plaatst berichten in een Google Chat space.
-2. **Google Chat → Helios** — ontvangt Google Chat events (HTTP endpoint van de Chat app) en roept de Helios REST API (helios.js) aan.
+De volledige beschrijving staat in de [handleiding van Helios.js, 10.2](https://geldersezweefvliegclub.github.io/Helios.js/400-chat.html).
 
-De business logica wordt later ingevuld; dit is de basis-opzet, gelijk aan `helios-sync` en `helios2email`.
+## Wat doet helios2chat
 
-## Project structure
+1. **Helios → Google Chat.** Luistert via MQTT naar wijzigingen in Helios.js en plaatst een bericht als een journaal
+   toegevoegd, aangepast of verwijderd wordt. Meldingen over een vliegtuig komen in de thread van dat vliegtuig.
+2. **Google Chat → Helios.** Ontvangt events van de Chat app op `POST /chat/events` en kan daarmee de API van Helios.js
+   aanroepen.
+
+## Beginnen: de ontwikkelomgeving
+
+**Nodig:** Git, Node.js 24 en een werkende Helios.js op je eigen computer, met de database en de MQTT broker in Docker. Hoe je
+die opzet staat in de handleiding: [ontwikkelomgeving (3)](https://geldersezweefvliegclub.github.io/Helios.js/030-ontwikkelen.html) en [Helios.js starten (5)](https://geldersezweefvliegclub.github.io/Helios.js/050-starten.html).
+
+1. **Haal de code op en installeer:**
+
+   ```bash
+   git clone https://github.com/geldersezweefvliegclub/helios2chat.git
+   cd helios2chat
+   npm install
+   ```
+2. **Maak een account voor de koppeling** in je eigen Helios: een lid met de inlognaam `helios2chat` en het lidtype
+   *Systeem account*. Een wachtwoord is niet nodig.
+3. **Maak een sleutel.** Lokaal draait Helios.js niet in Docker, dus voer dit uit in de map van **Helios.js**:
+
+   ```bash
+   (umask 077; npm run -s sleutel -- maak helios2chat "mijn computer" > ../helios2chat/helios-sleutel.pem)
+   ```
+
+   De `-s` is nodig, anders komt er ook tekst van npm in het bestand. Gebruik op Windows Git Bash, want PowerShell kan het
+   bestand in een andere tekencodering opslaan.
+4. **Maak de instellingen.** Kopieer `.env.example` naar `.env` en pas minimaal dit aan:
+
+   ```ini
+   HELIOS_URL=http://localhost:3000/
+   HELIOS_USERNAME=helios2chat
+   HELIOS_SLEUTEL_PATH=./helios-sleutel.pem
+   MQTT_BROKER_URL=mqtt://localhost:1883
+   GOOGLE_ADMIN_EMAIL=noreply@example.org
+   VERZENDEN_CHAT=false
+   GOOGLE_CHAT_VERIFY=false
+   GOOGLE_CREDENTIALS_PATH=./google-sa.json
+   PORT=3001
+   ```
+
+   Helios.js gebruikt zelf poort 3000. Geef de koppeling daarom een andere poort, hier 3001.
+5. **Google service account** (voor de Chat app en de foutmails): zet de JSON sleutel op de plek van
+   `GOOGLE_CREDENTIALS_PATH`. Die krijg je van de beheerder van Google Workspace.
+6. Kopieer `chat-koppelingen.json.example` naar `chat-koppelingen.json` (zie [Journaal → Google Chat](#journaal--google-chat)).
+7. **Start de applicatie.** Die herstart vanzelf na een wijziging in de code:
+
+   ```bash
+   npm run start:dev
+   ```
+8. **Controleer.** In de log staat `Ingelogd bij Helios` (met `LOGGER_LEVEL=verbose`), en
+   [http://localhost:3001/Health](http://localhost:3001/Health) geeft HTTP 200. Lukt het inloggen niet, dan is dat 503 en staat de
+   reden in de log van Helios.js.
+
+> **Let op.** Chat berichten hebben een eigen schakelaar, los van `NODE_ENV`. Zet `VERZENDEN_CHAT=false`, anders plaats je berichten in de
+> echte spaces. `GOOGLE_CHAT_VERIFY=false` zet de controle op `/chat/events` uit: alleen voor lokaal ontwikkelen.
+
+Testen en bouwen:
+
+```bash
+npm test
+npm run build
+```
+
+## Inloggen met een sleutel
+
+helios2chat logt bij Helios.js in met een **privésleutel**, niet met een wachtwoord (`private_key_jwt`, zie de
+[handleiding, 10.0](https://geldersezweefvliegclub.github.io/Helios.js/345-koppelingen-sleutel.html)).
+
+- **Hoe het werkt.** De koppeling ondertekent met zijn privésleutel een verklaring die een minuut geldig is. Helios.js
+  controleert die met de publieke sleutel en geeft een access token van 15 minuten. Iedere 10 minuten, en na een 401, logt de
+  koppeling opnieuw in.
+- **Waarom.** De sleutel zelf gaat nooit over het netwerk en Helios.js bewaart alleen de publieke helft. Een gelekte sleutel
+  trek je in zonder dat de andere koppelingen er last van hebben.
+- **Eén sleutel per koppeling.** De sleutel hoort bij het account in `HELIOS_USERNAME`, met het lidtype *Systeem account*.
+  Gebruik per omgeving (ontwikkeling, test, productie) een andere sleutel.
+
+**Maken**, op de server van Helios.js. De container heet hier `helios`, in het compose voorbeeld van de handleiding `dev-helios`:
+
+```bash
+(umask 077; docker exec helios sleutel maak helios2chat "omschrijving" > helios-sleutel.pem)
+```
+
+Helios.js toont de privésleutel één keer en bewaart hem niet. Door `>` komt hij in een bestand op de server, niet in de
+container. Zet de plek van dat bestand in `HELIOS_SLEUTEL_PATH`.
+
+**Bekijken, vervangen en intrekken:**
+
+```bash
+docker exec helios sleutel lijst                       # eerst de ingetrokken, daarna de actieve sleutels
+docker exec helios sleutel intrekken <kenmerk>         # werkt direct
+docker exec helios sleutel opruimen                    # alle ingetrokken sleutels definitief verwijderen
+```
+
+Een account mag twee actieve sleutels hebben, zodat je kunt vervangen zonder onderbreking: maak een nieuwe, zet die op de plek
+van de oude en trek daarna de oude in.
+
+> Zet de privésleutel nooit in git, in een image, in een e-mail of in een chat. `*.pem` staat in `.gitignore` en `.dockerignore`.
+
+## Docker
+
+De image `gezc/helios2chat:latest` staat op Docker Hub en wordt bij iedere push gebouwd. Voorbeeld van een `docker-compose.yml`:
+
+```yaml
+services:
+  helios2chat:
+    image: gezc/helios2chat:latest
+    container_name: helios2chat
+    restart: unless-stopped
+    env_file: .env                 # de overige instellingen, zie .env.example
+    environment:
+      HELIOS_URL: "http://helios:3000/"
+      HELIOS_USERNAME: "helios2chat"
+      HELIOS_SLEUTEL_PATH: "/data/helios-sleutel.pem"
+      GOOGLE_CREDENTIALS_PATH: "/data/google-sa.json"
+      GOOGLE_CHAT_KOPPELINGEN: "/data/chat-koppelingen.json"
+      MQTT_BROKER_URL: "mqtt://mosquitto:1883"
+      INSTANCE: "Productie"
+      MAIL_LOG_DIR: "/data/mail-log"
+    volumes:
+      - ./helios-sleutel.pem:/data/helios-sleutel.pem:ro
+      - ./google-sa.json:/data/google-sa.json:ro
+      - ./chat-koppelingen.json:/data/chat-koppelingen.json:ro
+      - ./mail-log:/data/mail-log
+    networks: [backend, proxy]
+
+networks:
+  backend:                         # hierin draaien Helios.js en de MQTT broker
+    external: true
+  proxy:                           # hierin draait Nginx Proxy Manager
+    external: true
+```
+
+- **Eerst de bestanden, dan starten.** Maak `helios-sleutel.pem`, `google-sa.json`, `chat-koppelingen.json` en `.env` voordat je
+  de container start. Bestaat een bestand niet, dan maakt Docker op die plek een lege map en werkt de koppeling niet. Hoe je dat
+  herstelt staat in de [handleiding, 10.0.8](https://geldersezweefvliegclub.github.io/Helios.js/345-koppelingen-sleutel.html#overstappen).
+- **Instellingen.** Begin op de server met een nieuwe kopie van `.env.example`, niet met de `.env` van je eigen computer.
+- **E-mail.** In `.env.example` staat `NODE_ENV=development`: mail wordt dan niet verstuurd maar opgeslagen in `mail-log`. Zet voor
+  productie `NODE_ENV=production`.
+- **Namen.** `helios`, `mosquitto` en de netwerken zijn voorbeelden: gebruik de namen van je eigen installatie.
+- **Controle.** `docker ps` toont `healthy` zodra de koppeling is ingelogd.
+
+```bash
+docker compose up -d
+docker logs -f helios2chat
+```
+
+Google Chat moet `POST /chat/events` (poort 3001) via https kunnen bereiken. Laat Nginx Proxy Manager het domein doorsturen naar
+`http://helios2chat:3001`.
+
+Een compleet voorbeeld met de database, Helios.js en alle koppelingen staat in de
+[handleiding, 2.5](https://geldersezweefvliegclub.github.io/Helios.js/020-beginnen.html#compose). Zelf een image bouwen: `docker build -t helios2chat .`
+
+## Google Chat instellen
+
+In de Google Cloud console, bij *Google Chat API → Configuration → Connection settings*: zet **HTTP endpoint URL** op
+`https://<host>/chat/events`, en zet dezelfde url in `GOOGLE_CHAT_AUDIENCE`.
+
+## Projectstructuur
 
 - `src/mqtt`: MQTT client; zet berichten op `gezc/helios` per tabel om naar een eigen event (`HeliosMqttEvent`), bv. `oper_journaal` → `mqtt.journaal` (zie `mqtt.events.ts`), net als in `helios-sync`.
 - `src/helios`: Helios API/login services. De koppeling logt in met een verklaring, ondertekend met de privésleutel uit `HELIOS_SLEUTEL_PATH` (`Login/Systeem`), en krijgt een access token van 15 minuten. Iedere 10 minuten, en na een 401, wordt opnieuw ingelogd.
@@ -15,27 +173,6 @@ De business logica wordt later ingevuld; dit is de basis-opzet, gelijk aan `heli
 - `src/common`: gedeelde services (foutmail naar ICT).
 - `src/mqtt2chat`: workers die met `@OnEvent` naar de MQTT events luisteren en naar Google Chat posten, één worker per tabel (`JournaalWorker` voor `mqtt.journaal`).
 - `src/chat2helios`: `POST /chat/events` controller + service die Chat events naar de Helios API vertaalt. Requests worden gecontroleerd door `ChatAuthGuard` (Google ID token).
-
-## Setup
-
-1. Copy `.env.example` to `.env` and fill in the values.
-2. Fill in `HELIOS_URL`, `HELIOS_USERNAME` and `HELIOS_SLEUTEL_PATH` in `.env` (the Helios.js account of this koppeling and its private key, made with `docker exec helios sleutel maak <inlognaam> > helios-sleutel.pem`).
-3. Copy `chat-koppelingen.json.example` to `chat-koppelingen.json` (zie *Journaal → Google Chat*).
-4. Place your Google service account JSON at the path configured in `GOOGLE_CREDENTIALS_PATH`.
-5. Google Cloud console → Google Chat API → Configuration:
-   - Connection settings: **HTTP endpoint URL** = `https://<host>/chat/events`
-   - Zet dezelfde URL in `GOOGLE_CHAT_AUDIENCE`.
-6. Install dependencies:
-
-```bash
-npm install
-```
-
-Tests (o.a. inloggen en vernieuwen van de Helios sessie tegen een nep Helios.js server):
-
-```bash
-npm test
-```
 
 ## Journaal → Google Chat
 
@@ -77,20 +214,7 @@ Bij het opstarten voegt de Chat app zichzelf toe aan alle geconfigureerde spaces
 Die gebruiker moet lid zijn van de spaces en het service account heeft domain-wide delegation nodig voor scope
 `https://www.googleapis.com/auth/chat.memberships.app`.
 
-## Run locally
-
-```bash
-npm run start:dev
-```
-
-## Build
-
-```bash
-npm run build
-npm start
-```
-
-## Notes
+## Opmerkingen
 
 - Chat berichten versturen kan uitgezet worden met `VERZENDEN_CHAT=false`. E-mail wordt alleen verstuurd met `NODE_ENV=production` (of `productie`); de Docker image zet dit zelf. Anders wordt iedere mail opgeslagen als HTML bestand in `MAIL_LOG_DIR` (standaard `./mail-log/`, wordt zo nodig aangemaakt), met een link in de log.
 - `GOOGLE_CHAT_VERIFY=false` zet de token-controle op `/chat/events` uit — alleen voor lokaal ontwikkelen.
