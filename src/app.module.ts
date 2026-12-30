@@ -50,6 +50,8 @@ import { Chat2HeliosModule } from './chat2helios/chat2helios.module';
         // Logging
         LOGGER_SERVER_URL: Joi.string().optional().allow(''),
         LOGGER_API_KEY: Joi.string().optional().allow(''),
+        LOGGER_FILE_DIR: Joi.string().optional().allow(''),     // logbestand, zie common/file-log.ts
+        LOGGER_FILE_LEVEL: Joi.string().optional().allow(''),
         LOGGER_LEVEL: Joi.string().optional(),
         INSTANCE: Joi.string().optional().allow(''),
       }),

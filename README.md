@@ -57,7 +57,7 @@ die opzet staat in de handleiding: [ontwikkelomgeving (3)](https://geldersezweef
    ```bash
    npm run start:dev
    ```
-8. **Controleer.** In de log staat `Ingelogd bij Helios` (met `LOGGER_LEVEL=verbose`), en
+8. **Controleer.** In het logbestand staat `Ingelogd bij Helios` (met `LOGGER_FILE_DIR` en `LOGGER_FILE_LEVEL=verbose`), en
    [http://localhost:3001/Health](http://localhost:3001/Health) geeft HTTP 200. Lukt het inloggen niet, dan is dat 503 en staat de
    reden in de log van Helios.js.
 
