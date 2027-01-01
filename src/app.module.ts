@@ -8,6 +8,7 @@ import { HeliosModule } from './helios/helios.module';
 import { MqttModule } from './mqtt/mqtt.module';
 import { Mqtt2ChatModule } from './mqtt2chat/mqtt2chat.module';
 import { Chat2HeliosModule } from './chat2helios/chat2helios.module';
+import { HerinneringDienstenModule } from './herinnering_diensten/herinnering-diensten.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { Chat2HeliosModule } from './chat2helios/chat2helios.module';
         // Google (Chat app + Gmail)
         GOOGLE_CREDENTIALS_PATH: Joi.string().required(),
         GOOGLE_ADMIN_EMAIL: Joi.string().email().required(),
+        GOOGLE_DOMAIN: Joi.string().optional().allow(''),   // domein van de GMAIL accounts, standaard gezc.org
         GOOGLE_CHAT_SPACE: Joi.string().optional().allow(''),
         GOOGLE_CHAT_AUDIENCE: Joi.string().optional().allow(''),
         GOOGLE_CHAT_VERIFY: Joi.string().optional().allow(''),
@@ -46,6 +48,7 @@ import { Chat2HeliosModule } from './chat2helios/chat2helios.module';
 
         // Cron
         CRON_TIMEZONE: Joi.string().optional(),
+        CRON_HERINNERING_DIENSTEN: Joi.string().optional().allow(''),   // standaard 0 20 * * *
 
         // Logging
         LOGGER_SERVER_URL: Joi.string().optional().allow(''),
@@ -61,6 +64,7 @@ import { Chat2HeliosModule } from './chat2helios/chat2helios.module';
     MqttModule,
     Mqtt2ChatModule,
     Chat2HeliosModule,
+    HerinneringDienstenModule,
   ],
 })
 export class AppModule {}

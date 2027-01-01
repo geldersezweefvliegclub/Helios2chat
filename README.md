@@ -11,6 +11,7 @@ De volledige beschrijving staat in de [handleiding van Helios.js, 10.2](https://
    toegevoegd, aangepast of verwijderd wordt. Meldingen over een vliegtuig komen in de thread van dat vliegtuig.
 2. **Google Chat → Helios.** Ontvangt events van de Chat app op `POST /chat/events` en kan daarmee de API van Helios.js
    aanroepen.
+3. **Herinnering voor een dienst.** Stuurt leden met een dienst op de volgende clubdag de avond vooraf een direct bericht.
 
 ## Beginnen: de ontwikkelomgeving
 
@@ -172,6 +173,7 @@ In de Google Cloud console, bij *Google Chat API → Configuration → Connectio
 - `src/google`: Google Chat (berichten plaatsen als Chat app) en Gmail (foutmeldingen).
 - `src/common`: gedeelde services (foutmail naar ICT).
 - `src/mqtt2chat`: workers die met `@OnEvent` naar de MQTT events luisteren en naar Google Chat posten, één worker per tabel (`JournaalWorker` voor `mqtt.journaal`).
+- `src/herinnering_diensten`: herinnering voor diensten (cron, workflow en tekst).
 - `src/chat2helios`: `POST /chat/events` controller + service die Chat events naar de Helios API vertaalt. Requests worden gecontroleerd door `ChatAuthGuard` (Google ID token).
 
 ## Journaal → Google Chat
@@ -213,6 +215,17 @@ met links uit Google Chat (*Link kopiëren*). Na aanpassen is een herstart nodig
 Bij het opstarten voegt de Chat app zichzelf toe aan alle geconfigureerde spaces, namens `beheerder`.
 Die gebruiker moet lid zijn van de spaces en het service account heeft domain-wide delegation nodig voor scope
 `https://www.googleapis.com/auth/chat.memberships.app`.
+
+## Herinnering voor diensten
+
+Iedere avond om 20:00 (`CRON_HERINNERING_DIENSTEN`, tijdzone `CRON_TIMEZONE`) krijgt ieder lid met een dienst op de volgende
+dag een direct bericht van de Chat app, als die dag een clubdag is. Dit vervangt de SMS herinnering van helios2email.
+
+- Het bericht gaat naar het Google Workspace account van het lid (`GMAIL` + `@` + `GOOGLE_DOMAIN`, standaard `gezc.org`). Leden
+  zonder account of zonder licentie (`GOOGLE_LICENTIE`) worden overgeslagen, met een waarschuwing in de log.
+- Het service account heeft domain-wide delegation nodig voor scope `https://www.googleapis.com/auth/chat.spaces.create`, om
+  het directe gesprek namens het lid te openen. De Chat app moet beschikbaar zijn voor alle leden.
+- Met `VERZENDEN_CHAT=false` wordt niets verstuurd, alleen gelogd.
 
 ## Opmerkingen
 
