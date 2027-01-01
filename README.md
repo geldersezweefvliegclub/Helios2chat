@@ -12,6 +12,7 @@ De volledige beschrijving staat in de [handleiding van Helios.js, 10.2](https://
 2. **Google Chat → Helios.** Ontvangt events van de Chat app op `POST /chat/events` en kan daarmee de API van Helios.js
    aanroepen.
 3. **Herinnering voor een dienst.** Stuurt leden met een dienst op de volgende clubdag de avond vooraf een direct bericht.
+4. **Bericht na een landing.** Stuurt de vlieger en de inzittende een direct bericht met de geregistreerde vlucht.
 
 ## Beginnen: de ontwikkelomgeving
 
@@ -174,6 +175,7 @@ In de Google Cloud console, bij *Google Chat API → Configuration → Connectio
 - `src/common`: gedeelde services (foutmail naar ICT).
 - `src/mqtt2chat`: workers die met `@OnEvent` naar de MQTT events luisteren en naar Google Chat posten, één worker per tabel (`JournaalWorker` voor `mqtt.journaal`).
 - `src/herinnering_diensten`: herinnering voor diensten (cron, workflow en tekst).
+- `src/start_info`: bericht na een landing (`StartInfoWorker` voor `mqtt.startlijst`, en de tekst).
 - `src/chat2helios`: `POST /chat/events` controller + service die Chat events naar de Helios API vertaalt. Requests worden gecontroleerd door `ChatAuthGuard` (Google ID token).
 
 ## Journaal → Google Chat
@@ -226,6 +228,31 @@ dag een direct bericht van de Chat app, als die dag een clubdag is. Dit vervangt
 - Het service account heeft domain-wide delegation nodig voor scope `https://www.googleapis.com/auth/chat.spaces.create`, om
   het directe gesprek namens het lid te openen. De Chat app moet beschikbaar zijn voor alle leden.
 - Met `VERZENDEN_CHAT=false` wordt niets verstuurd, alleen gelogd.
+
+## Bericht na een landing
+
+Wordt bij een bestaande start (`oper_startlijst`, `aanpassen`) de landingstijd voor het eerst ingevuld, dan krijgen de vlieger
+en de inzittende een direct bericht van de Chat app, als de start van vandaag is en op het vliegveld `START_INFO_VLIEGVELD_ID`
+(standaard 901, Terlet):
+
+```
+In de startadministratie hebben wij de volgende vlucht geregistreerd.
+
+Vliegtuig: <registratie (callsign)>
+Datum: <datum>
+Starttijd: <tijd>
+Landingstijd: <tijd>
+Startmethode: <startmethode>
+Vlieger: <naam>         (namen alleen als er een inzittende is; de waarden zijn vet)
+Inzittende: <naam>
+```
+
+- Het bericht gaat `START_INFO_VERTRAGING_MINUTEN` (standaard 2) nadat de landingstijd is ingevuld. De start wordt dan opnieuw
+  opgehaald, zodat correcties in het bericht staan. Hoe vaak de start in die tijd ook wijzigt, er gaat één bericht.
+- Wordt tijdens het wachten de landingstijd gewist of de start verwijderd, dan gaat het bericht uit de wachtlijst. Wordt de
+  landingstijd daarna weer ingevuld, dan begint de wachttijd opnieuw.
+- De wachtende berichten staan alleen in het geheugen en vervallen bij een herstart.
+- Voor het Google account en de rechten geldt hetzelfde als bij de herinnering voor diensten.
 
 ## Opmerkingen
 

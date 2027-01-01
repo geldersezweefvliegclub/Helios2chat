@@ -65,6 +65,7 @@ export class GoogleService {
    * Bestaat de DM space nog niet (gebruiker heeft de app nooit toegevoegd), dan wordt die
    * aangemaakt namens de gebruiker via domain-wide delegation (scope chat.spaces.create).
    * @param email  e-mailadres van de gebruiker, bv. 'ict@gezc.org'
+   * @param text   in de opmaak van Google Chat: *vet*, _cursief_; iedere '\n' is een nieuwe regel
    */
   async sendDirectMessage({
     email,
@@ -81,10 +82,11 @@ export class GoogleService {
     const chat = this.getChatApi();
     const parent = await this.getDirectMessageSpace(email);
 
-    const response = await chat.spaces.messages.create({
-      parent,
-      requestBody: { text: chatRegelAfbreking(text) },
-    });
+    // Chat-opmaak in plaats van Markdown (de standaard van onze Chat app): iedere '\n' is dan gewoon een nieuwe regel.
+    // In Markdown geeft chatRegelAfbreking in een direct bericht extra lege regels. De types van googleapis kennen
+    // markupSyntax mogelijk nog niet, vandaar de cast
+    const requestBody = { text, markupSyntax: 'MARKUP_SYNTAX_CHAT' } as chat_v1.Schema$Message;
+    const response = await chat.spaces.messages.create({ parent, requestBody });
     return response.data;
   }
 

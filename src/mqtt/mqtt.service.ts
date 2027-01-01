@@ -4,8 +4,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import * as mqtt from 'mqtt';
 import { lastWill } from './heartbeat.bericht';
 import { RawMqttMessage } from './mqtt.types';
-import { MQTT_JOURNAAL, HeliosMqttEvent, MQTT_VERBONDEN } from './mqtt.events';
-import { JOURNAAL_TABLE } from '../common/helios-const';
+import { MQTT_JOURNAAL, MQTT_STARTLIJST, HeliosMqttEvent, MQTT_VERBONDEN } from './mqtt.events';
+import { JOURNAAL_TABLE, STARTLIJST_TABLE } from '../common/helios-const';
 
 // wachttijd tussen pogingen om een verbroken verbinding met de broker te herstellen
 const RECONNECT_PERIOD = 5000;
@@ -25,7 +25,7 @@ export class MqttService implements OnApplicationBootstrap, OnApplicationShutdow
   onApplicationBootstrap(): void {
     const brokerUrl = this.configService.get<string>('MQTT_BROKER_URL');
     if (!brokerUrl) {
-      this.logger.warn('MQTT_BROKER_URL niet gezet, MQTT staat uit (geen journaal berichten naar Google Chat en geen heartbeat)');
+      this.logger.warn('MQTT_BROKER_URL niet gezet, MQTT staat uit (geen berichten over journaal en starts naar Google Chat en geen heartbeat)');
       return;
     }
 
@@ -114,6 +114,7 @@ export class MqttService implements OnApplicationBootstrap, OnApplicationShutdow
 
     switch (raw.table) {
       case JOURNAAL_TABLE: this.eventEmitter.emit(MQTT_JOURNAAL, event); break;
+      case STARTLIJST_TABLE: this.eventEmitter.emit(MQTT_STARTLIJST, event); break;
       default:
         this.logger.debug(`No handler for table: ${raw.table}`);
     }

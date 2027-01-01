@@ -9,6 +9,7 @@ import { MqttModule } from './mqtt/mqtt.module';
 import { Mqtt2ChatModule } from './mqtt2chat/mqtt2chat.module';
 import { Chat2HeliosModule } from './chat2helios/chat2helios.module';
 import { HerinneringDienstenModule } from './herinnering_diensten/herinnering-diensten.module';
+import { StartInfoModule } from './start_info/start-info.module';
 
 @Module({
   imports: [
@@ -50,6 +51,10 @@ import { HerinneringDienstenModule } from './herinnering_diensten/herinnering-di
         CRON_TIMEZONE: Joi.string().optional(),
         CRON_HERINNERING_DIENSTEN: Joi.string().optional().allow(''),   // standaard 0 20 * * *
 
+        // Bericht na een landing
+        START_INFO_VLIEGVELD_ID: Joi.number().integer().empty('').default(901),         // 901 = Terlet
+        START_INFO_VERTRAGING_MINUTEN: Joi.number().min(0).max(1440).empty('').default(2),
+
         // Logging
         LOGGER_SERVER_URL: Joi.string().optional().allow(''),
         LOGGER_API_KEY: Joi.string().optional().allow(''),
@@ -65,6 +70,7 @@ import { HerinneringDienstenModule } from './herinnering_diensten/herinnering-di
     Mqtt2ChatModule,
     Chat2HeliosModule,
     HerinneringDienstenModule,
+    StartInfoModule,
   ],
 })
 export class AppModule {}

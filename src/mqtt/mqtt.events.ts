@@ -2,6 +2,7 @@ import { HeliosMqttType } from './mqtt.types';
 
 // één event per Helios tabel, MqttService bepaalt aan de hand van de tabel welk event verstuurd wordt
 export const MQTT_JOURNAAL = 'mqtt.journaal';
+export const MQTT_STARTLIJST = 'mqtt.startlijst';
 
 export class HeliosMqttEvent {
   constructor(

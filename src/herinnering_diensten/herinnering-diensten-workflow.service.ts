@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ChatLid, chatAdres } from '../common/chat-adres';
 import { toDutchLongDate, toYmd } from '../common/date.util';
 import { GoogleService } from '../google/google.service';
 import { ApiService } from '../helios/apiservice/api.service';
@@ -18,21 +19,10 @@ interface DienstRecord {
   LID_ID?: number;
 }
 
-interface LidRecord {
+interface LidRecord extends ChatLid {
   ID?: number;
   NAAM?: string;
   VOORNAAM?: string;
-  GMAIL?: string | null;        // gebruikersnaam van het Google Workspace account (deel vóór de @)
-  GOOGLE_LICENTIE?: boolean;    // false: account alleen om in te loggen
-}
-
-/** Het Google Workspace adres van een lid. GMAIL kan de gebruikersnaam of al een volledig adres zijn. */
-function chatAdres(lid: LidRecord): string | undefined {
-  const gmail = lid.GMAIL?.trim();
-  if (!gmail || lid.GOOGLE_LICENTIE === false) {
-    return undefined;
-  }
-  return gmail.includes('@') ? gmail : `${gmail}@${process.env.GOOGLE_DOMAIN || 'gezc.org'}`;
 }
 
 /**
