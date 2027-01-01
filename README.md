@@ -173,7 +173,7 @@ In de Google Cloud console, bij *Google Chat API → Configuration → Connectio
 - `src/helios`: Helios API/login services. De koppeling logt in met een verklaring, ondertekend met de privésleutel uit `HELIOS_SLEUTEL_PATH` (`Login/Systeem`), en krijgt een access token van 15 minuten. Iedere 10 minuten, en na een 401, wordt opnieuw ingelogd.
 - `src/google`: Google Chat (berichten plaatsen als Chat app) en Gmail (foutmeldingen).
 - `src/common`: gedeelde services (foutmail naar ICT).
-- `src/mqtt2chat`: workers die met `@OnEvent` naar de MQTT events luisteren en naar Google Chat posten, één worker per tabel (`JournaalWorker` voor `mqtt.journaal`).
+- `src/journaal`: bericht bij een wijziging in het journaal (`JournaalWorker` voor `mqtt.journaal`, en `ChatKoppelingService` voor de spaces en threads uit `chat-koppelingen.json`).
 - `src/herinnering_diensten`: herinnering voor diensten (cron, workflow en tekst).
 - `src/start_info`: bericht na een landing (`StartInfoWorker` voor `mqtt.startlijst`, en de tekst).
 - `src/chat2helios`: `POST /chat/events` controller + service die Chat events naar de Helios API vertaalt. Requests worden gecontroleerd door `ChatAuthGuard` (Google ID token).

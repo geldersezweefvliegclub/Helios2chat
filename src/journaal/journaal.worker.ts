@@ -6,7 +6,7 @@ import { LoginService } from '../helios/apiservice/login.service';
 import { HeliosMqttEvent, MQTT_JOURNAAL } from '../mqtt/mqtt.events';
 import { AANPASSEN, ELIMINEER, HERSTEL, TOEVOEGEN, VERWIJDERD } from '../common/helios-const';
 import { ErrorMailService } from '../common/error-mail.service';
-import { ChatKoppelingService } from './services/chat-koppeling.service';
+import { ChatKoppelingService } from './chat-koppeling.service';
 
 /** Journaal record zoals Journaal/GetObjects het teruggeeft (inclusief namen van de relaties). */
 interface JournaalRecord {

@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'node:fs';
-import { GoogleService } from '../../google/google.service';
+import { GoogleService } from '../google/google.service';
 
 export interface ChatLocatie {
   space: string;   // spaces/AAAAxxxxxxx

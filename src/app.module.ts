@@ -6,7 +6,7 @@ import * as Joi from 'joi';
 import { GoogleModule } from './google/google.module';
 import { HeliosModule } from './helios/helios.module';
 import { MqttModule } from './mqtt/mqtt.module';
-import { Mqtt2ChatModule } from './mqtt2chat/mqtt2chat.module';
+import { JournaalModule } from './journaal/journaal.module';
 import { Chat2HeliosModule } from './chat2helios/chat2helios.module';
 import { HerinneringDienstenModule } from './herinnering_diensten/herinnering-diensten.module';
 import { StartInfoModule } from './start_info/start-info.module';
@@ -67,7 +67,7 @@ import { StartInfoModule } from './start_info/start-info.module';
     GoogleModule,
     HeliosModule,
     MqttModule,
-    Mqtt2ChatModule,
+    JournaalModule,
     Chat2HeliosModule,
     HerinneringDienstenModule,
     StartInfoModule,
