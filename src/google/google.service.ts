@@ -1,8 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { chat_v1, gmail_v1, google } from 'googleapis';
+import { chat_v1, gmail_v1, google, pubsub_v1, workspaceevents_v1 } from 'googleapis';
 import * as fs from 'node:fs';
 import { bewaarMail, isProductie, omgevingMelding } from '../common/omgeving';
-import { chatRegelAfbreking } from './chat-tekst';
+import { chatRegelAfbreking } from '../core/chat-tekst';
+
+// alle berichten lezen in de spaces waar de Chat app lid van is; de beheerder van Google Workspace moet dit goedkeuren
+const SCOPE_BERICHTEN_LEZEN = 'https://www.googleapis.com/auth/chat.app.messages.readonly';
 
 @Injectable()
 export class GoogleService {
@@ -163,6 +166,30 @@ export class GoogleService {
       userId: 'me',
       requestBody: { raw },
     });
+  }
+
+  /** Chat API om berichten van gebruikers te lezen, als Chat app. */
+  getChatLeesApi(): chat_v1.Chat {
+    return google.chat({ version: 'v1', auth: this.getAppAuth(SCOPE_BERICHTEN_LEZEN) });
+  }
+
+  /** Google Workspace Events API, voor de abonnementen op berichten in een space. */
+  getWorkspaceEventsApi(): workspaceevents_v1.Workspaceevents {
+    // chat.bot is nodig om de abonnementen op te vragen, de andere scope om ze te maken en te verlengen
+    const auth = this.getAppAuth('https://www.googleapis.com/auth/chat.bot', SCOPE_BERICHTEN_LEZEN);
+    return google.workspaceevents({ version: 'v1', auth });
+  }
+
+  /** Pub/Sub, waar Google de meldingen over nieuwe berichten op zet. */
+  getPubsubApi(): pubsub_v1.Pubsub {
+    return google.pubsub({ version: 'v1', auth: this.getAppAuth('https://www.googleapis.com/auth/pubsub') });
+  }
+
+  private getAppAuth(...scopes: string[]) {
+    if (!this.credentials) {
+      throw new Error('Google credentials not found');
+    }
+    return new google.auth.JWT({ email: this.credentials.client_email, key: this.credentials.private_key, scopes });
   }
 
   private getChatApi(): chat_v1.Chat {

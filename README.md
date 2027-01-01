@@ -9,8 +9,8 @@ De volledige beschrijving staat in de [handleiding van Helios.js, 10.2](https://
 
 1. **Helios → Google Chat.** Luistert via MQTT naar wijzigingen in Helios.js en plaatst een bericht als een journaal
    toegevoegd, aangepast of verwijderd wordt. Meldingen over een vliegtuig komen in de thread van dat vliegtuig.
-2. **Google Chat → Helios.** Ontvangt events van de Chat app op `POST /chat/events` en kan daarmee de API van Helios.js
-   aanroepen.
+2. **Berichten uit Google Chat.** Ontvangt via Pub/Sub de berichten en reacties van gebruikers in de Chat spaces. Opslaan in
+   Helios is nog niet gemaakt.
 3. **Herinnering voor een dienst.** Stuurt leden met een dienst op de volgende clubdag de avond vooraf een direct bericht.
 4. **Bericht na een landing.** Stuurt de vlieger en de inzittende een direct bericht met de geregistreerde vlucht.
 
@@ -45,7 +45,6 @@ die opzet staat in de handleiding: [ontwikkelomgeving (3)](https://geldersezweef
    MQTT_BROKER_URL=mqtt://localhost:1883
    GOOGLE_ADMIN_EMAIL=noreply@example.org
    VERZENDEN_CHAT=false
-   GOOGLE_CHAT_VERIFY=false
    GOOGLE_CREDENTIALS_PATH=./google-sa.json
    PORT=3001
    ```
@@ -64,7 +63,7 @@ die opzet staat in de handleiding: [ontwikkelomgeving (3)](https://geldersezweef
    reden in de log van Helios.js.
 
 > **Let op.** Chat berichten hebben een eigen schakelaar, los van `NODE_ENV`. Zet `VERZENDEN_CHAT=false`, anders plaats je berichten in de
-> echte spaces. `GOOGLE_CHAT_VERIFY=false` zet de controle op `/chat/events` uit: alleen voor lokaal ontwikkelen.
+> echte spaces.
 
 Testen en bouwen:
 
@@ -156,27 +155,20 @@ docker compose up -d
 docker logs -f helios2chat
 ```
 
-Google Chat moet `POST /chat/events` (poort 3001) via https kunnen bereiken. Laat Nginx Proxy Manager het domein doorsturen naar
-`http://helios2chat:3001`.
-
 Een compleet voorbeeld met de database, Helios.js en alle koppelingen staat in de
 [handleiding, 2.5](https://geldersezweefvliegclub.github.io/Helios.js/020-beginnen.html#compose). Zelf een image bouwen: `docker build -t helios2chat .`
-
-## Google Chat instellen
-
-In de Google Cloud console, bij *Google Chat API → Configuration → Connection settings*: zet **HTTP endpoint URL** op
-`https://<host>/chat/events`, en zet dezelfde url in `GOOGLE_CHAT_AUDIENCE`.
 
 ## Projectstructuur
 
 - `src/mqtt`: MQTT client; zet berichten op `gezc/helios` per tabel om naar een eigen event (`HeliosMqttEvent`), bv. `oper_journaal` → `mqtt.journaal` (zie `mqtt.events.ts`), net als in `helios-sync`.
 - `src/helios`: Helios API/login services. De koppeling logt in met een verklaring, ondertekend met de privésleutel uit `HELIOS_SLEUTEL_PATH` (`Login/Systeem`), en krijgt een access token van 15 minuten. Iedere 10 minuten, en na een 401, wordt opnieuw ingelogd.
-- `src/google`: Google Chat (berichten plaatsen als Chat app) en Gmail (foutmeldingen).
+- `src/google`: Google Chat (berichten plaatsen als Chat app), Gmail (foutmeldingen) en `ChatKoppelingService` voor de spaces en threads uit `chat-koppelingen.json`.
+- `src/core`: algemene functies zonder afhankelijkheden (`chatRegelAfbreking`, regelafbreking voor Google Chat).
 - `src/common`: gedeelde services (foutmail naar ICT).
-- `src/journaal`: bericht bij een wijziging in het journaal (`JournaalWorker` voor `mqtt.journaal`, en `ChatKoppelingService` voor de spaces en threads uit `chat-koppelingen.json`).
+- `src/journaal`: bericht bij een wijziging in het journaal (`JournaalWorker` voor `mqtt.journaal`).
+- `src/google/subscription`: ontvangt berichten van gebruikers in de Chat spaces (`ChatAbonnementService` voor het abonnement, `ChatBerichtOntvanger` voor Pub/Sub) en verstuurt ze als event `chat.bericht` (`ChatBerichtEvent`).
 - `src/herinnering_diensten`: herinnering voor diensten (cron, workflow en tekst).
 - `src/start_info`: bericht na een landing (`StartInfoWorker` voor `mqtt.startlijst`, en de tekst).
-- `src/chat2helios`: `POST /chat/events` controller + service die Chat events naar de Helios API vertaalt. Requests worden gecontroleerd door `ChatAuthGuard` (Google ID token).
 
 ## Journaal → Google Chat
 
@@ -218,6 +210,30 @@ Bij het opstarten voegt de Chat app zichzelf toe aan alle geconfigureerde spaces
 Die gebruiker moet lid zijn van de spaces en het service account heeft domain-wide delegation nodig voor scope
 `https://www.googleapis.com/auth/chat.memberships.app`.
 
+## Berichten uit Google Chat ontvangen
+
+Ieder nieuw bericht van een gebruiker in de spaces uit `chat-koppelingen.json`, ook een gewone reactie in een thread, wordt in
+de applicatie het event `chat.bericht` (`ChatBerichtEvent`). `isReactie` geldt voor een reactie in een thread en voor een
+citaat; bij een citaat staat het geciteerde bericht in `citaat`. Opslaan in Helios is nog niet gemaakt. Berichten van Chat apps
+worden overgeslagen; het aanpassen of verwijderen van een bericht wordt niet gemeld.
+
+Google Chat zet een melding op een Pub/Sub topic, de applicatie haalt die op en leest het bericht met de Chat API. Het
+abonnement per space maakt en verlengt de applicatie zelf.
+
+Eenmalig instellen, in het Google Cloud project van de Chat app:
+
+1. Zet de **Google Workspace Events API** en de **Cloud Pub/Sub API** aan.
+2. Maak een topic en geef `chat-api-push@system.gserviceaccount.com` daarop de rol *Pub/Sub Publisher*.
+3. Maak bij het topic een subscription (type *Pull*, acknowledgement deadline 60 seconden) en geef het service account daarop
+   de rol *Pub/Sub Subscriber*.
+4. Laat de beheerder van Google Workspace de scope `https://www.googleapis.com/auth/chat.app.messages.readonly` goedkeuren. Dit
+   gaat via de Google Workspace Marketplace SDK, niet via domain-wide delegation: zie
+   [Receive administrator approval](https://developers.google.com/workspace/chat/authenticate-authorize-chat-app#admin-approval).
+5. Zet `GOOGLE_PUBSUB_TOPIC` en `GOOGLE_PUBSUB_SUBSCRIPTION` in `.env`.
+
+Google staat per space één abonnement van de Chat app toe. Gebruik daarom overal hetzelfde topic, maar geef iedere installatie
+een eigen subscription: anders krijgt maar één van beide een bericht.
+
 ## Herinnering voor diensten
 
 Iedere avond om 20:00 (`CRON_HERINNERING_DIENSTEN`, tijdzone `CRON_TIMEZONE`) krijgt ieder lid met een dienst op de volgende
@@ -257,7 +273,6 @@ Inzittende: <naam>
 ## Opmerkingen
 
 - Chat berichten versturen kan uitgezet worden met `VERZENDEN_CHAT=false`. E-mail wordt alleen verstuurd met `NODE_ENV=production` (of `productie`); de Docker image zet dit zelf. Anders wordt iedere mail opgeslagen als HTML bestand in `MAIL_LOG_DIR` (standaard `./mail-log/`, wordt zo nodig aangemaakt), met een link in de log.
-- `GOOGLE_CHAT_VERIFY=false` zet de token-controle op `/chat/events` uit — alleen voor lokaal ontwikkelen.
 - Zonder `MQTT_BROKER_URL` start de service zonder MQTT (en zonder heartbeat).
 - **Heartbeat:** na het opstarten, iedere minuut (cron, op seconde 0, alle applicaties tegelijk) en bij iedere ERROR in de log stuurt de service een heartbeat op `gezc/heartbeat/<applicatie>/<INSTANCE>`, retained (`{NAAM: '<applicatie>/<INSTANCE>', STATUS_GOED, TIJD, DETAILS: {UPTIME, VERSIE, LAATSTE_FOUT_TIJD, LAATSTE_FOUT}}`), zie `heartbeat.service.ts`, `heartbeat.bericht.ts` en `heartbeat.transport.ts` in de `mqtt` map. Bij netjes afsluiten volgt `Applicatie gestopt`; bij een onverwachte verbreking verstuurt de broker de Last Will (`STATUS_GOED: false`). Fouten worden een seconde gebufferd; meer dan 5 per seconde geeft `Heel veel fouten`. Helios.js toont de status via `SysteemStatus/GetSystemStatus` (handleiding 7.6). Een verbroken MQTT verbinding wordt iedere 5 seconden opnieuw opgezet. Geef iedere installatie een eigen `INSTANCE`.
 - **Health:** `GET /Health` (zonder inloggen, poort `PORT`, standaard 3001) geeft het laatste heartbeat bericht: HTTP 200 als `STATUS_GOED`, anders 503, ook zonder MQTT (zie `health.controller.ts` in de `mqtt` map en handleiding 7.8). De Docker image gebruikt het als `HEALTHCHECK`.

@@ -46,7 +46,7 @@ const createLogger = () => WinstonModule.createLogger({
 });
 
 async function bootstrap() {
-  // HTTP app (i.p.v. createApplicationContext) omdat Google Chat events via HTTP binnenkomen
+  // HTTP app (i.p.v. createApplicationContext) voor GET /Health
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: createLogger(),
   });

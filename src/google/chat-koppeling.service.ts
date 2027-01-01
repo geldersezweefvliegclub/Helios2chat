@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'node:fs';
-import { GoogleService } from '../google/google.service';
+import { GoogleService } from './google.service';
 
 export interface ChatLocatie {
   space: string;   // spaces/AAAAxxxxxxx
@@ -66,11 +66,8 @@ export class ChatKoppelingService implements OnApplicationBootstrap {
   }
 
   async onApplicationBootstrap(): Promise<void> {
-    const spaces = new Set<string>();
-    if (this.vliegtuigen) spaces.add(this.vliegtuigen.space);
-    if (this.rollend) spaces.add(this.rollend.space);
-    this.vliegtuigThreads.forEach((l) => spaces.add(l.space));
-    if (!spaces.size) return;
+    const spaces = this.spaces();
+    if (!spaces.length) return;
 
     const beheerder = this.beheerder;
     if (!beheerder) {
@@ -87,6 +84,15 @@ export class ChatKoppelingService implements OnApplicationBootstrap {
         this.logger.error(`Chat app toevoegen aan ${space} namens ${beheerder} mislukt: ${(err as Error).message}`);
       }
     }
+  }
+
+  /** Alle geconfigureerde spaces, zonder dubbele. */
+  spaces(): string[] {
+    const spaces = new Set<string>();
+    if (this.vliegtuigen) spaces.add(this.vliegtuigen.space);
+    if (this.rollend) spaces.add(this.rollend.space);
+    this.vliegtuigThreads.forEach((l) => spaces.add(l.space));
+    return [...spaces];
   }
 
   vliegtuigenSpace(): string | undefined {

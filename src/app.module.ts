@@ -7,7 +7,7 @@ import { GoogleModule } from './google/google.module';
 import { HeliosModule } from './helios/helios.module';
 import { MqttModule } from './mqtt/mqtt.module';
 import { JournaalModule } from './journaal/journaal.module';
-import { Chat2HeliosModule } from './chat2helios/chat2helios.module';
+import { SubscriptionModule } from './google/subscription/subscription.module';
 import { HerinneringDienstenModule } from './herinnering_diensten/herinnering-diensten.module';
 import { StartInfoModule } from './start_info/start-info.module';
 
@@ -37,10 +37,12 @@ import { StartInfoModule } from './start_info/start-info.module';
         GOOGLE_ADMIN_EMAIL: Joi.string().email().required(),
         GOOGLE_DOMAIN: Joi.string().optional().allow(''),   // domein van de GMAIL accounts, standaard gezc.org
         GOOGLE_CHAT_SPACE: Joi.string().optional().allow(''),
-        GOOGLE_CHAT_AUDIENCE: Joi.string().optional().allow(''),
-        GOOGLE_CHAT_VERIFY: Joi.string().optional().allow(''),
         VERZENDEN_CHAT: Joi.string().optional().allow(''),
         GOOGLE_CHAT_KOPPELINGEN: Joi.string().optional().allow(''),
+
+        // Berichten uit Google Chat ontvangen via Pub/Sub, leeg = uit
+        GOOGLE_PUBSUB_TOPIC: Joi.string().pattern(/^projects\/[^/]+\/topics\/[^/]+$/).optional().allow(''),
+        GOOGLE_PUBSUB_SUBSCRIPTION: Joi.string().pattern(/^projects\/[^/]+\/subscriptions\/[^/]+$/).optional().allow(''),
 
         // Error notifications
         ICT_EMAIL: Joi.string().email().empty('').default('ict@gezc.org'),
@@ -68,7 +70,7 @@ import { StartInfoModule } from './start_info/start-info.module';
     HeliosModule,
     MqttModule,
     JournaalModule,
-    Chat2HeliosModule,
+    SubscriptionModule,
     HerinneringDienstenModule,
     StartInfoModule,
   ],
